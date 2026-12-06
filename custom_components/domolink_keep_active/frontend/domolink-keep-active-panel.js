@@ -15,8 +15,45 @@ class DomolinkKeepActivePanel extends HTMLElement {
     this._showLogs = true;
     this._modalOpen = false;
     this._editingRule = null;
+    this._entitySearchQuery = "";
+    this._selectedSourceEntity = "";
+    this._entityDropdownOpen = false;
+    this._entityActiveIndex = -1;
     this._pollTimer = null;
     this._localRemaining = {};
+  }
+
+  _normalizeSearch(str) {
+    if (str === null || str === undefined) return "";
+    return String(str)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+  }
+
+  _getFilteredEntities(query) {
+    const q = this._normalizeSearch(query).trim();
+    const entities = this._availableEntities || [];
+    if (!q) {
+      return entities.slice(0, 60);
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const startsWithMatches = [];
+    const containsMatches = [];
+
+    for (const e of entities) {
+      const normName = this._normalizeSearch(e.name || "");
+      const normId = this._normalizeSearch(e.entity_id || "");
+      const combined = `${normName} ${normId}`;
+      if (tokens.every((t) => combined.includes(t))) {
+        if (normName.startsWith(q) || normId.startsWith(q)) {
+          startsWithMatches.push(e);
+        } else {
+          containsMatches.push(e);
+        }
+      }
+    }
+    return startsWithMatches.concat(containsMatches).slice(0, 60);
   }
 
   _escapeHtml(str) {
@@ -134,12 +171,20 @@ class DomolinkKeepActivePanel extends HTMLElement {
 
   _openModal(rule = null) {
     this._editingRule = rule;
+    this._entitySearchQuery = "";
+    this._selectedSourceEntity = rule ? rule.source_entity || "" : "";
+    this._entityDropdownOpen = false;
+    this._entityActiveIndex = -1;
     this._modalOpen = true;
     this.render();
   }
 
   _closeModal() {
     this._editingRule = null;
+    this._entitySearchQuery = "";
+    this._selectedSourceEntity = "";
+    this._entityDropdownOpen = false;
+    this._entityActiveIndex = -1;
     this._modalOpen = false;
     this.render();
   }
@@ -695,6 +740,104 @@ class DomolinkKeepActivePanel extends HTMLElement {
           gap: 10px;
           margin-top: 12px;
         }
+        .autocomplete-wrapper {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+        }
+        .autocomplete-input-box {
+          position: relative;
+          display: flex;
+          align-items: center;
+        }
+        .autocomplete-input {
+          width: 100%;
+          box-sizing: border-box;
+          padding-right: 34px;
+        }
+        .autocomplete-clear {
+          position: absolute;
+          right: 8px;
+          background: transparent;
+          border: none;
+          color: var(--secondary-text-color, #757575);
+          cursor: pointer;
+          font-size: 14px;
+          padding: 4px 6px;
+          border-radius: 4px;
+          line-height: 1;
+        }
+        .autocomplete-clear:hover {
+          background: rgba(0, 0, 0, 0.08);
+          color: var(--primary-text-color, #212121);
+        }
+        .autocomplete-dropdown {
+          position: absolute;
+          top: calc(100% + 4px);
+          left: 0;
+          right: 0;
+          max-height: 240px;
+          overflow-y: auto;
+          background: var(--card-background-color, #ffffff);
+          border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+          border-radius: 8px;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+          z-index: 10001;
+          display: none;
+        }
+        .autocomplete-dropdown.open {
+          display: block;
+        }
+        .autocomplete-item {
+          padding: 8px 12px;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.06));
+        }
+        .autocomplete-item:last-child {
+          border-bottom: none;
+        }
+        .autocomplete-item:hover,
+        .autocomplete-item.active {
+          background: rgba(2, 136, 209, 0.12);
+        }
+        .autocomplete-item-main {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--primary-text-color, #212121);
+        }
+        .autocomplete-item-sub {
+          font-size: 11px;
+          font-family: monospace;
+          color: var(--secondary-text-color, #757575);
+        }
+        .autocomplete-item-state {
+          font-size: 10px;
+          padding: 1px 6px;
+          border-radius: 8px;
+          background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+          color: var(--secondary-text-color, #757575);
+          font-weight: 600;
+          flex-shrink: 0;
+        }
+        .autocomplete-empty,
+        .autocomplete-hint {
+          padding: 10px 12px;
+          font-size: 12px;
+          color: var(--secondary-text-color, #757575);
+          text-align: center;
+        }
+        .autocomplete-hint {
+          background: var(--secondary-background-color, rgba(0, 0, 0, 0.03));
+          border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
+          font-size: 11px;
+        }
       </style>
 
       <div class="header">
@@ -703,7 +846,7 @@ class DomolinkKeepActivePanel extends HTMLElement {
           <div>
             <h1 style="display:flex; align-items:center; gap:8px;">
               DomoLink KeepActive
-              <span class="badge-version">v1.2.8 • ⚡ DÉFIBRILLATEUR OTA</span>
+              <span class="badge-version">v1.2.10 • ⚡ DÉFIBRILLATEUR OTA</span>
             </h1>
             <div style="font-size:11px; color:#80deea; letter-spacing:0.8px; font-weight:600;">ANTI DEEP-SLEEP • SENTINELLE ZIGBEE</div>
           </div>
@@ -1013,12 +1156,27 @@ class DomolinkKeepActivePanel extends HTMLElement {
               isEdit
                 ? `<input type="text" class="form-input" id="modalSourceEntity" value="${this._escapeHtml(r.source_entity)}" disabled />`
                 : `
-                <select class="form-select" id="modalSourceEntity">
-                  <option value="">-- Sélectionnez une entité --</option>
-                  ${this._availableEntities
-                    .map((e) => `<option value="${this._escapeHtml(e.entity_id)}">${this._escapeHtml(e.name)} (${this._escapeHtml(e.entity_id)})</option>`)
-                    .join("")}
-                </select>
+                <div class="autocomplete-wrapper" id="entityAutocompleteWrapper">
+                  <div class="autocomplete-input-box">
+                    <input
+                      type="text"
+                      class="form-input autocomplete-input"
+                      id="modalEntitySearch"
+                      autocomplete="off"
+                      placeholder="🔍 Saisissez le nom ou l'entity_id (ex: salon, binary_sensor...)"
+                      value="${this._escapeHtml(this._entitySearchQuery)}"
+                    />
+                    <button
+                      type="button"
+                      class="autocomplete-clear"
+                      id="btnClearEntitySearch"
+                      title="Effacer la sélection"
+                      style="display: ${this._entitySearchQuery ? "inline-flex" : "none"};"
+                    >✕</button>
+                  </div>
+                  <input type="hidden" id="modalSourceEntity" value="${this._escapeHtml(this._selectedSourceEntity)}" />
+                  <div class="autocomplete-dropdown ${this._entityDropdownOpen ? "open" : ""}" id="modalEntityDropdown"></div>
+                </div>
               `
             }
           </div>
@@ -1203,14 +1361,172 @@ class DomolinkKeepActivePanel extends HTMLElement {
     }
   }
 
+  _renderEntityDropdown() {
+    const dropdown = this.shadowRoot.getElementById("modalEntityDropdown");
+    const searchInput = this.shadowRoot.getElementById("modalEntitySearch");
+    const hiddenInput = this.shadowRoot.getElementById("modalSourceEntity");
+    const clearBtn = this.shadowRoot.getElementById("btnClearEntitySearch");
+    if (!dropdown || !searchInput || !hiddenInput) return;
+
+    if (clearBtn) {
+      clearBtn.style.display = searchInput.value ? "inline-flex" : "none";
+    }
+
+    if (!this._entityDropdownOpen) {
+      dropdown.classList.remove("open");
+      return;
+    }
+
+    const matches = this._getFilteredEntities(this._entitySearchQuery);
+    dropdown.classList.add("open");
+
+    if (matches.length === 0) {
+      dropdown.innerHTML = `<div class="autocomplete-empty">Aucune entité trouvée pour « ${this._escapeHtml(this._entitySearchQuery)} »</div>`;
+      return;
+    }
+
+    if (this._entityActiveIndex >= matches.length) {
+      this._entityActiveIndex = matches.length - 1;
+    }
+
+    const itemsHtml = matches
+      .map((e, idx) => {
+        const icon = e.domain === "switch" ? "🔌" : e.domain === "sensor" ? "🌡️" : "📡";
+        const isActive = idx === this._entityActiveIndex ? "active" : "";
+        return `
+          <div class="autocomplete-item ${isActive}" data-entity-id="${this._escapeHtml(e.entity_id)}" data-entity-name="${this._escapeHtml(e.name)}" data-idx="${idx}">
+            <div class="autocomplete-item-main">
+              <span>${icon} ${this._escapeHtml(e.name)}</span>
+              <span class="autocomplete-item-state">${this._escapeHtml(e.state || "")}</span>
+            </div>
+            <div class="autocomplete-item-sub">${this._escapeHtml(e.entity_id)}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    const totalAll = (this._availableEntities || []).length;
+    const hintHtml =
+      matches.length >= 60 && totalAll > 60
+        ? `<div class="autocomplete-hint">60 premiers résultats affichés — tapez davantage pour affiner</div>`
+        : "";
+
+    dropdown.innerHTML = itemsHtml + hintHtml;
+
+    dropdown.querySelectorAll(".autocomplete-item").forEach((item) => {
+      item.onmousedown = (ev) => {
+        ev.preventDefault();
+        const entityId = item.dataset.entityId;
+        const entityName = item.dataset.entityName;
+        this._selectedSourceEntity = entityId;
+        this._entitySearchQuery = `${entityName} (${entityId})`;
+        this._entityDropdownOpen = false;
+        this._entityActiveIndex = -1;
+        hiddenInput.value = entityId;
+        searchInput.value = this._entitySearchQuery;
+        this._renderEntityDropdown();
+      };
+    });
+
+    const activeEl = dropdown.querySelector(".autocomplete-item.active");
+    if (activeEl) {
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+  }
+
   _attachEvents() {
     // Recherche
     const searchInput = this.shadowRoot.getElementById("searchInput");
     if (searchInput) {
       searchInput.oninput = (e) => {
+        const pos = e.target.selectionStart;
         this._searchQuery = e.target.value;
         this.render();
+        const nextInput = this.shadowRoot.getElementById("searchInput");
+        if (nextInput) {
+          nextInput.focus();
+          if (typeof pos === "number") {
+            nextInput.setSelectionRange(pos, pos);
+          }
+        }
       };
+    }
+
+    // Autocomplétion entité dans la modale d'ajout
+    const modalEntitySearch = this.shadowRoot.getElementById("modalEntitySearch");
+    const modalSourceHidden = this.shadowRoot.getElementById("modalSourceEntity");
+    const btnClearEntitySearch = this.shadowRoot.getElementById("btnClearEntitySearch");
+    if (modalEntitySearch && modalSourceHidden) {
+      this._renderEntityDropdown();
+
+      modalEntitySearch.onfocus = () => {
+        this._entityDropdownOpen = true;
+        this._renderEntityDropdown();
+      };
+
+      modalEntitySearch.oninput = (e) => {
+        this._entitySearchQuery = e.target.value;
+        this._selectedSourceEntity = "";
+        modalSourceHidden.value = "";
+        this._entityDropdownOpen = true;
+        this._entityActiveIndex = 0;
+        this._renderEntityDropdown();
+      };
+
+      modalEntitySearch.onblur = () => {
+        setTimeout(() => {
+          this._entityDropdownOpen = false;
+          this._renderEntityDropdown();
+        }, 120);
+      };
+
+      modalEntitySearch.onkeydown = (e) => {
+        const matches = this._getFilteredEntities(this._entitySearchQuery);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          this._entityDropdownOpen = true;
+          if (matches.length > 0) {
+            this._entityActiveIndex = (this._entityActiveIndex + 1) % matches.length;
+          }
+          this._renderEntityDropdown();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          this._entityDropdownOpen = true;
+          if (matches.length > 0) {
+            this._entityActiveIndex = (this._entityActiveIndex - 1 + matches.length) % matches.length;
+          }
+          this._renderEntityDropdown();
+        } else if (e.key === "Enter" && this._entityDropdownOpen && matches.length > 0) {
+          e.preventDefault();
+          const idx = this._entityActiveIndex >= 0 ? this._entityActiveIndex : 0;
+          const chosen = matches[idx];
+          if (chosen) {
+            this._selectedSourceEntity = chosen.entity_id;
+            this._entitySearchQuery = `${chosen.name} (${chosen.entity_id})`;
+            this._entityDropdownOpen = false;
+            this._entityActiveIndex = -1;
+            modalSourceHidden.value = chosen.entity_id;
+            modalEntitySearch.value = this._entitySearchQuery;
+            this._renderEntityDropdown();
+          }
+        } else if (e.key === "Escape") {
+          this._entityDropdownOpen = false;
+          this._renderEntityDropdown();
+        }
+      };
+
+      if (btnClearEntitySearch) {
+        btnClearEntitySearch.onclick = () => {
+          this._entitySearchQuery = "";
+          this._selectedSourceEntity = "";
+          this._entityActiveIndex = -1;
+          this._entityDropdownOpen = true;
+          modalSourceHidden.value = "";
+          modalEntitySearch.value = "";
+          modalEntitySearch.focus();
+          this._renderEntityDropdown();
+        };
+      }
     }
 
     // Toggle logs
@@ -1377,7 +1693,17 @@ class DomolinkKeepActivePanel extends HTMLElement {
     const btnSaveModal = this.shadowRoot.getElementById("btnSaveModal");
     if (btnSaveModal) {
       btnSaveModal.onclick = () => {
-        const sourceEntity = this.shadowRoot.getElementById("modalSourceEntity").value.trim();
+        let sourceEntity = this.shadowRoot.getElementById("modalSourceEntity").value.trim();
+        if (!sourceEntity) {
+          const searchEl = this.shadowRoot.getElementById("modalEntitySearch");
+          const rawQuery = searchEl ? searchEl.value.trim() : "";
+          const exact = (this._availableEntities || []).find(
+            (e) => e.entity_id === rawQuery || e.name + " (" + e.entity_id + ")" === rawQuery
+          );
+          if (exact) {
+            sourceEntity = exact.entity_id;
+          }
+        }
         if (!sourceEntity) {
           alert("Veuillez sélectionner une entité source.");
           return;
