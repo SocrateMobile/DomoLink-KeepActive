@@ -846,7 +846,7 @@ class DomolinkKeepActivePanel extends HTMLElement {
           <div>
             <h1 style="display:flex; align-items:center; gap:8px;">
               DomoLink KeepActive
-              <span class="badge-version">v1.2.10 • ⚡ DÉFIBRILLATEUR OTA</span>
+              <span class="badge-version">v1.2.11 • ⚡ DÉFIBRILLATEUR OTA</span>
             </h1>
             <div style="font-size:11px; color:#80deea; letter-spacing:0.8px; font-weight:600;">ANTI DEEP-SLEEP • SENTINELLE ZIGBEE</div>
           </div>
