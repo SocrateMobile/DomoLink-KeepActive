@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 
 from .api import DomolinkKeepActiveApiView
 from .const import (
+    CONF_ENABLE_PANEL,
     DOMAIN,
     FRONTEND_FILE_NAME,
     FRONTEND_URL_PATH,
@@ -78,7 +79,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             except Exception as err:
                 _LOGGER.debug("register_static_path: %s", err)
 
-    _async_register_panel(hass)
+    if entry.options.get(CONF_ENABLE_PANEL, entry.data.get(CONF_ENABLE_PANEL, True)):
+        _async_register_panel(hass)
+    else:
+        _async_remove_panel(hass)
 
     # 3. Register listener for options updates
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
@@ -144,12 +148,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update rules in-place without destroying ota_manager or HTTP view."""
-    domain_data = hass.data.get(DOMAIN, {})
-    if entry.entry_id in domain_data:
-        domain_data[entry.entry_id]["rules"] = get_rules_from_entry(entry)
-    ota_manager = domain_data.get("ota_manager")
-    if ota_manager is not None:
-        ota_manager.async_refresh_auto_ota_listener()
-    else:
-        await hass.config_entries.async_reload(entry.entry_id)
+    """Reload config entry when options are modified."""
+    await hass.config_entries.async_reload(entry.entry_id)

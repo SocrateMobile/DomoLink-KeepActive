@@ -3,7 +3,7 @@ from __future__ import annotations
 
 DOMAIN = "domolink_keep_active"
 NAME = "DomoLink KeepActive"
-VERSION = "1.2.11"
+VERSION = "1.2.12"
 
 PANEL_TITLE = "DomoLink KeepActive"
 PANEL_ICON = "mdi:heart-flash"
@@ -64,6 +64,7 @@ ACTION_VIEW = "view"
 ACTION_ADD = "add"
 ACTION_EDIT = "edit"
 ACTION_DELETE = "delete"
+ACTION_PANEL = "panel"
 
 ATTR_SOURCE_ENTITY = "source_entity"
 ATTR_SOURCE_STATE = "source_state"

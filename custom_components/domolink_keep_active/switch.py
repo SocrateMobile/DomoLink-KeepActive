@@ -8,15 +8,17 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    EntityCategory,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_ON,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
-from .const import CONF_SOURCE_ENTITY
+from .const import CONF_ENABLE_PANEL, CONF_SOURCE_ENTITY, DOMAIN
 from .entity import KeepActiveBaseEntity
 from .helpers import get_platform_from_entity, get_rules_from_entry
 
@@ -30,13 +32,67 @@ async def async_setup_entry(
 ) -> None:
     """Set up the KeepActive switch entries."""
     rules = get_rules_from_entry(entry)
-    entities = [
+    entities: list[SwitchEntity] = [
         KeepActiveSwitch(entry.entry_id, rule)
         for rule in rules
         if get_platform_from_entity(rule[CONF_SOURCE_ENTITY]) == "switch"
     ]
-    if entities:
-        async_add_entities(entities, True)
+    entities.append(KeepActivePanelSwitch(hass, entry))
+    async_add_entities(entities, True)
+
+
+class KeepActivePanelSwitch(SwitchEntity):
+    """Switch to show/hide the DomoLink KeepActive sidebar panel."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:dock-left"
+    _attr_name = "Panneau Barre Latérale"
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        """Initialize the sidebar panel toggle switch."""
+        self.hass = hass
+        self.entry = entry
+        self._attr_unique_id = f"{DOMAIN}_panel_switch_{entry.entry_id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="DomoLink KeepActive",
+            manufacturer="DomoLink",
+            model="KeepActive Sentinel",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if the sidebar panel is enabled."""
+        return bool(
+            self.entry.options.get(
+                CONF_ENABLE_PANEL, self.entry.data.get(CONF_ENABLE_PANEL, True)
+            )
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable sidebar panel."""
+        await self._async_set_state(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable sidebar panel."""
+        await self._async_set_state(False)
+
+    async def _async_set_state(self, enabled: bool) -> None:
+        """Update entry options and refresh panel registration."""
+        from . import _async_register_panel, _async_remove_panel
+
+        new_options = dict(self.entry.options)
+        new_options[CONF_ENABLE_PANEL] = enabled
+        self.hass.config_entries.async_update_entry(self.entry, options=new_options)
+
+        if enabled:
+            _async_register_panel(self.hass)
+        else:
+            _async_remove_panel(self.hass)
+
+        self.async_write_ha_state()
 
 
 class KeepActiveSwitch(KeepActiveBaseEntity, SwitchEntity):

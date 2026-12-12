@@ -89,6 +89,13 @@
           "rule_to_delete": "Entity to delete",
           "confirm_delete": "I confirm that I want to delete this entity"
         }
+      },
+      "panel": {
+        "title": "Sidebar Panel",
+        "description": "Show or hide the DomoLink KeepActive panel in the Home Assistant sidebar.",
+        "data": {
+          "enable_panel": "Show sidebar panel"
+        }
       }
     },
     "error": {

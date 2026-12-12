@@ -34,6 +34,12 @@ if "homeassistant" not in sys.modules:
 
     ha_const.Platform = Platform
 
+    class EntityCategory:
+        CONFIG = "config"
+        DIAGNOSTIC = "diagnostic"
+
+    ha_const.EntityCategory = EntityCategory
+
     ha_core = make_pkg("homeassistant.core")
     ha_core.callback = lambda f: f
     ha_core.HomeAssistant = MagicMock
@@ -335,8 +341,8 @@ class TestDomoLinkKeepActive(unittest.TestCase):
         # Switch platform
         sw_added = []
         asyncio.run(sw_async_setup_entry(self.hass, entry, lambda entities, update: sw_added.extend(entities)))
-        self.assertEqual(len(sw_added), 1)
-        self.assertIsInstance(sw_added[0], KeepActiveSwitch)
+        self.assertEqual(len(sw_added), 2)
+        self.assertTrue(any(isinstance(e, KeepActiveSwitch) for e in sw_added))
 
     def test_binary_sensor_turns_on_immediately(self):
         """When source becomes ON, proxy immediately turns ON and cancels any hold."""

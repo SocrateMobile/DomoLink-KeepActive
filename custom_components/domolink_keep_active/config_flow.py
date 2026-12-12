@@ -15,8 +15,10 @@ from .const import (
     ACTION_ADD,
     ACTION_DELETE,
     ACTION_EDIT,
+    ACTION_PANEL,
     ACTION_VIEW,
     CONF_AUTO_OTA_TRIGGER,
+    CONF_ENABLE_PANEL,
     CONF_GRACE_PERIOD,
     CONF_HOLD_DURATION,
     CONF_NAME,
@@ -241,6 +243,8 @@ class DomoLinkKeepActiveOptionsFlowHandler(config_entries.OptionsFlow):
                 return await self.async_step_edit_select()
             if choice == ACTION_DELETE:
                 return await self.async_step_delete()
+            if choice == ACTION_PANEL:
+                return await self.async_step_panel()
 
         options = [
             selector.SelectOptionDict(value=ACTION_VIEW, label="🔍 Visualiser la configuration"),
@@ -253,6 +257,9 @@ class DomoLinkKeepActiveOptionsFlowHandler(config_entries.OptionsFlow):
             options.append(
                 selector.SelectOptionDict(value=ACTION_DELETE, label="🗑️ Supprimer une entité")
             )
+        options.append(
+            selector.SelectOptionDict(value=ACTION_PANEL, label="⚙️ Panneau Barre Latérale")
+        )
 
         schema = vol.Schema(
             {
@@ -266,6 +273,28 @@ class DomoLinkKeepActiveOptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=schema,
             description_placeholders={"count": str(len(rules))},
         )
+
+    async def async_step_panel(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Toggle sidebar panel visibility."""
+        if user_input is not None:
+            new_options = dict(self.config_entry.options)
+            new_options[CONF_ENABLE_PANEL] = bool(user_input.get(CONF_ENABLE_PANEL, True))
+            return self.async_create_entry(title="", data=new_options)
+
+        cur_panel = bool(
+            self.config_entry.options.get(
+                CONF_ENABLE_PANEL,
+                self.config_entry.data.get(CONF_ENABLE_PANEL, True),
+            )
+        )
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_ENABLE_PANEL, default=cur_panel): selector.BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="panel", data_schema=schema)
 
     async def async_step_view(
         self, user_input: dict[str, Any] | None = None

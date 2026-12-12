@@ -89,6 +89,13 @@
           "rule_to_delete": "Entité à supprimer",
           "confirm_delete": "Je confirme vouloir supprimer cette entité"
         }
+      },
+      "panel": {
+        "title": "Panneau Barre Latérale",
+        "description": "Afficher ou masquer le panneau DomoLink KeepActive dans la barre latérale de Home Assistant.",
+        "data": {
+          "enable_panel": "Afficher le panneau dans la barre latérale"
+        }
       }
     },
     "error": {
