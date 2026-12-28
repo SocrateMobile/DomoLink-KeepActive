@@ -3,7 +3,7 @@ from __future__ import annotations
 
 DOMAIN = "domolink_keep_active"
 NAME = "DomoLink KeepActive"
-VERSION = "1.2.12"
+VERSION = "1.3.0"
 
 PANEL_TITLE = "DomoLink KeepActive"
 PANEL_ICON = "mdi:heart-flash"
@@ -58,7 +58,15 @@ MAX_OTA_DURATION = 90       # minutes
 MIN_PING_INTERVAL = 1       # seconds
 MAX_PING_INTERVAL = 60      # seconds
 
-PING_METHODS = ["auto", "z2m_get", "zha_ping", "ha_update"]
+PING_METHODS = [
+    "auto",
+    "z2m_get",
+    "zha_ping",
+    "matter_ping",
+    "tuya_poll",
+    "zwave_ping",
+    "ha_update",
+]
 
 ACTION_VIEW = "view"
 ACTION_ADD = "add"

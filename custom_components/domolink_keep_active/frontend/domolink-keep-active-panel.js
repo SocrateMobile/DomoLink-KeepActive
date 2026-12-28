@@ -1201,10 +1201,13 @@ class DomolinkKeepActivePanel extends HTMLElement {
           <div class="form-group">
             <label class="form-label">Méthode de ping</label>
             <select class="form-select" id="modalPingMethod">
-              <option value="auto" ${r.ping_method === "auto" ? "selected" : ""}>Automatique (Recommandé)</option>
+              <option value="auto" ${r.ping_method === "auto" ? "selected" : ""}>Automatique (Zigbee, Matter, Tuya, Z-Wave, HA…)</option>
               <option value="z2m_get" ${r.ping_method === "z2m_get" ? "selected" : ""}>Zigbee2MQTT (/get)</option>
               <option value="zha_ping" ${r.ping_method === "zha_ping" ? "selected" : ""}>ZHA Ping</option>
-              <option value="ha_update" ${r.ping_method === "ha_update" ? "selected" : ""}>Home Assistant Update Entity</option>
+              <option value="matter_ping" ${r.ping_method === "matter_ping" ? "selected" : ""}>Matter / Thread Ping</option>
+              <option value="tuya_poll" ${r.ping_method === "tuya_poll" ? "selected" : ""}>Tuya / DomoLink Tuya OEM</option>
+              <option value="zwave_ping" ${r.ping_method === "zwave_ping" ? "selected" : ""}>Z-Wave JS Ping</option>
+              <option value="ha_update" ${r.ping_method === "ha_update" ? "selected" : ""}>Home Assistant Update Entity (Universel)</option>
             </select>
           </div>
 

@@ -449,10 +449,13 @@ class DomoLinkKeepActiveOptionsFlowHandler(config_entries.OptionsFlow):
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=[
-                            selector.SelectOptionDict(value="auto", label="Automatique (Recommandé)"),
+                            selector.SelectOptionDict(value="auto", label="Automatique (Zigbee, Matter, Tuya, Z-Wave, HA…)"),
                             selector.SelectOptionDict(value="z2m_get", label="Zigbee2MQTT (/get)"),
                             selector.SelectOptionDict(value="zha_ping", label="ZHA Ping"),
-                            selector.SelectOptionDict(value="ha_update", label="Home Assistant Entity Update"),
+                            selector.SelectOptionDict(value="matter_ping", label="Matter / Thread Ping"),
+                            selector.SelectOptionDict(value="tuya_poll", label="Tuya / DomoLink Tuya OEM"),
+                            selector.SelectOptionDict(value="zwave_ping", label="Z-Wave JS Ping"),
+                            selector.SelectOptionDict(value="ha_update", label="Home Assistant Entity Update (Universel)"),
                         ],
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )
@@ -655,10 +658,13 @@ class DomoLinkKeepActiveOptionsFlowHandler(config_entries.OptionsFlow):
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=[
-                            selector.SelectOptionDict(value="auto", label="Automatique (Recommandé)"),
+                            selector.SelectOptionDict(value="auto", label="Automatique (Zigbee, Matter, Tuya, Z-Wave, HA…)"),
                             selector.SelectOptionDict(value="z2m_get", label="Zigbee2MQTT (/get)"),
                             selector.SelectOptionDict(value="zha_ping", label="ZHA Ping"),
-                            selector.SelectOptionDict(value="ha_update", label="Home Assistant Entity Update"),
+                            selector.SelectOptionDict(value="matter_ping", label="Matter / Thread Ping"),
+                            selector.SelectOptionDict(value="tuya_poll", label="Tuya / DomoLink Tuya OEM"),
+                            selector.SelectOptionDict(value="zwave_ping", label="Z-Wave JS Ping"),
+                            selector.SelectOptionDict(value="ha_update", label="Home Assistant Entity Update (Universel)"),
                         ],
                         mode=selector.SelectSelectorMode.DROPDOWN,
                     )

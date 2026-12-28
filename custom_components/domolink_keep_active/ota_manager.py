@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from typing import Any, Callable
 
@@ -41,6 +42,8 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_MATTER_NODE_HEX_RE = re.compile(r"deviceid_[0-9A-Fa-f]+-([0-9A-Fa-f]{16})")
+_TUYA_DOMAINS = {"domolink_tuya_oem", "tuya", "localtuya", "tuya_local"}
 
 
 class OtaKeepAwakeManager:
@@ -387,8 +390,74 @@ class OtaKeepAwakeManager:
                     except Exception as mqtt_err:
                         _LOGGER.debug("MQTT ping error: %s", mqtt_err)
 
-            # 3. Universal HA update_entity ONLY if method is explicitly ha_update or not resolved via ZHA/Z2M
-            if (not success and method != "auto") or method == "ha_update":
+            # 3. Matter / Thread native ping (via DomoLink Matter WS client if installed, else update_entity)
+            if not success and method in ("matter_ping", "auto"):
+                matter_node_id = self._resolve_matter_node_id(source_entity)
+                if matter_node_id is not None:
+                    try:
+                        dm_data = (self.hass.data or {}).get("domolink_matter") or {}
+                        dm_coord = next(
+                            (v for v in dm_data.values() if hasattr(v, "client") and hasattr(v.client, "async_ping_node")),
+                            None,
+                        )
+                        if dm_coord is not None:
+                            async with asyncio.timeout(5.0):
+                                await dm_coord.client.async_ping_node(matter_node_id, attempts=1)
+                            success = True
+                    except Exception as matter_err:
+                        _LOGGER.debug("Matter native ping error on node #%s: %s", matter_node_id, matter_err)
+                    if not success and self.hass.services.has_service("homeassistant", "update_entity"):
+                        try:
+                            await self.hass.services.async_call(
+                                "homeassistant",
+                                "update_entity",
+                                {ATTR_ENTITY_ID: source_entity},
+                                blocking=False,
+                            )
+                            success = True
+                        except Exception as ha_err:
+                            _LOGGER.debug("Matter update_entity fallback error: %s", ha_err)
+
+            # 4. Tuya / DomoLink Tuya OEM / LocalTuya poll
+            if not success and method in ("tuya_poll", "auto"):
+                if self._is_tuya_device(source_entity):
+                    try:
+                        tuya_data = (self.hass.data or {}).get("domolink_tuya_oem") or {}
+                        for val in tuya_data.values():
+                            if hasattr(val, "async_request_refresh"):
+                                await val.async_request_refresh()
+                                success = True
+                                break
+                    except Exception as tuya_err:
+                        _LOGGER.debug("Tuya OEM refresh error: %s", tuya_err)
+                    if self.hass.services.has_service("homeassistant", "update_entity"):
+                        try:
+                            await self.hass.services.async_call(
+                                "homeassistant",
+                                "update_entity",
+                                {ATTR_ENTITY_ID: source_entity},
+                                blocking=False,
+                            )
+                            success = True
+                        except Exception as ha_err:
+                            _LOGGER.debug("Tuya update_entity error: %s", ha_err)
+
+            # 5. Z-Wave JS native ping
+            if not success and method in ("zwave_ping", "auto"):
+                if self._is_zwave_device(source_entity) and self.hass.services.has_service("zwave_js", "ping"):
+                    try:
+                        await self.hass.services.async_call(
+                            "zwave_js",
+                            "ping",
+                            {ATTR_ENTITY_ID: source_entity},
+                            blocking=False,
+                        )
+                        success = True
+                    except Exception as zw_err:
+                        _LOGGER.debug("Z-Wave JS ping error: %s", zw_err)
+
+            # 6. Universal HA update_entity fallback (ESPHome, Shelly, BLE, HomeKit, SwitchBot, generic HA)
+            if not success or method == "ha_update":
                 if self.hass.services.has_service("homeassistant", "update_entity"):
                     try:
                         await self.hass.services.async_call(
@@ -466,6 +535,83 @@ class OtaKeepAwakeManager:
             pass
         return None
 
+    def _resolve_matter_node_id(self, entity_id: str) -> int | None:
+        """Resolve Matter node_id from Home Assistant registries."""
+        try:
+            ent_reg = er.async_get(self.hass)
+            dev_reg = dr.async_get(self.hass)
+            entry = ent_reg.async_get(entity_id)
+            if entry and entry.device_id:
+                device = dev_reg.async_get(entry.device_id)
+                if device:
+                    for domain, identifier in device.identifiers or ():
+                        if domain == "matter":
+                            m = _MATTER_NODE_HEX_RE.search(str(identifier))
+                            if m:
+                                return int(m.group(1), 16)
+        except Exception:
+            pass
+        return None
+
+    def _is_tuya_device(self, entity_id: str) -> bool:
+        """Return True if entity belongs to Tuya / DomoLink Tuya OEM / LocalTuya."""
+        try:
+            ent_reg = er.async_get(self.hass)
+            dev_reg = dr.async_get(self.hass)
+            entry = ent_reg.async_get(entity_id)
+            if entry and entry.device_id:
+                device = dev_reg.async_get(entry.device_id)
+                if device:
+                    for domain, _ in device.identifiers or ():
+                        if str(domain) in _TUYA_DOMAINS:
+                            return True
+        except Exception:
+            pass
+        return False
+
+    def _is_zwave_device(self, entity_id: str) -> bool:
+        """Return True if entity belongs to Z-Wave JS."""
+        try:
+            ent_reg = er.async_get(self.hass)
+            dev_reg = dr.async_get(self.hass)
+            entry = ent_reg.async_get(entity_id)
+            if entry and entry.device_id:
+                device = dev_reg.async_get(entry.device_id)
+                if device:
+                    for domain, _ in device.identifiers or ():
+                        if domain == "zwave_js":
+                            return True
+        except Exception:
+            pass
+        return False
+
+    def _detect_protocol(self, device: Any) -> tuple[str, str]:
+        """Detect normalized protocol code and human label from device identifiers."""
+        if not device:
+            return ("ha", "Home Assistant")
+        for domain, identifier in getattr(device, "identifiers", None) or ():
+            dom = str(domain)
+            ident = str(identifier)
+            if dom == "zha":
+                return ("zha", "Zigbee (ZHA)")
+            if dom == "mqtt" or "zigbee2mqtt" in ident:
+                return ("z2m", "Zigbee2MQTT")
+            if dom == "matter":
+                return ("matter", "Matter / Thread")
+            if dom in _TUYA_DOMAINS:
+                return ("tuya", "Tuya / OEM")
+            if dom == "zwave_js":
+                return ("zwave", "Z-Wave JS")
+            if dom == "esphome":
+                return ("esphome", "ESPHome")
+            if dom == "shelly":
+                return ("shelly", "Shelly")
+            if dom in ("bthome", "bluetooth", "switchbot"):
+                return ("ble", "Bluetooth / BLE")
+            if dom == "homekit_controller":
+                return ("homekit", "HomeKit")
+        return ("ha", "Home Assistant")
+
     def _resolve_z2m_device_name(self, entity_id: str) -> str | None:
         """Resolve Zigbee2MQTT friendly name from Home Assistant registries."""
         try:
@@ -479,12 +625,10 @@ class OtaKeepAwakeManager:
                     for domain, identifier in device.identifiers:
                         if domain == "mqtt" or "zigbee2mqtt" in identifier:
                             return identifier.replace("zigbee2mqtt_", "")
-                    if device.name:
-                        return device.name
+                    return None
         except Exception:
             pass
-
-        return entity_id.split(".", 1)[-1]
+        return None
 
     def get_device_enrichment(self, source_entity_id: str) -> dict[str, Any]:
         """Retrieve battery, signal (LQI), and update.* entity for a device."""
@@ -498,6 +642,8 @@ class OtaKeepAwakeManager:
             "in_progress": False,
             "update_percentage": None,
             "is_zha": False,
+            "protocol": "ha",
+            "protocol_label": "Home Assistant",
         }
 
         try:
@@ -511,10 +657,10 @@ class OtaKeepAwakeManager:
             device_id = entry.device_id
             device = dev_reg.async_get(device_id)
             if device:
-                for domain, _ in device.identifiers:
-                    if domain == "zha":
-                        enrichment["is_zha"] = True
-                        break
+                proto_code, proto_label = self._detect_protocol(device)
+                enrichment["protocol"] = proto_code
+                enrichment["protocol_label"] = proto_label
+                enrichment["is_zha"] = proto_code == "zha"
 
             # Scan entities on the same device
             for e_entry in er.async_entries_for_device(ent_reg, device_id):
